@@ -73,6 +73,11 @@ class LVClassic300SHumidifier : public Component, public uart::UARTDevice {
   void set_mode_text_sensor(text_sensor::TextSensor *s) { this->mode_text_sensor_ = s; }
   void set_error_text_sensor(text_sensor::TextSensor *s) { this->error_text_sensor_ = s; }
   void set_last_status_frame_text_sensor(text_sensor::TextSensor *s) { this->last_status_frame_text_sensor_ = s; }
+  // appliance control MCU's own firmware version (NOT the ESP32/ESP32-C3's),
+  // decoded from the status frame -- see handle_status_payload_() for the
+  // byte offset and why it's a hypothesis pending confirmation against a
+  // known-good version
+  void set_mcu_version_text_sensor(text_sensor::TextSensor *s) { this->mcu_version_text_sensor_ = s; }
 
   // --- commands, used by the switch/number/select platforms ---
   void request_status();
@@ -116,12 +121,23 @@ class LVClassic300SHumidifier : public Component, public uart::UARTDevice {
   Trigger<> *get_power_hold_5s_trigger() { return &this->power_hold_5s_trigger_; }
   Trigger<> *get_power_hold_15s_trigger() { return &this->power_hold_15s_trigger_; }
 
+  // WiFi/status LED, A5 command "01 29 A1". Driven automatically from
+  // loop() off the esphome `wifi:` component's own connection state (steady
+  // ON once connected, blinking while this device's fallback AP is up) --
+  // no YAML wiring required. Left public too, in case you want to drive it
+  // from your own automation instead/as well.
+  void set_wifi_led_on();
+  void set_wifi_led_blink(uint16_t on_ms = 500, uint16_t off_ms = 500);
+  void set_wifi_led_off();
+
  protected:
   void handle_incoming_byte_(uint8_t byte);
   void handle_frame_(const std::vector<uint8_t> &frame);
   void handle_status_payload_(const uint8_t *p, size_t len);
   void handle_short_event_(const uint8_t *p, size_t len);
   void send_command_(const uint8_t *payload, size_t len);
+  void send_wifi_led_command_(uint8_t state, uint16_t on_ms, uint16_t off_ms, uint8_t last_byte = 0x00);
+  void update_wifi_led_();
 
   // receive buffer / simple state machine
   std::vector<uint8_t> rx_buffer_;
@@ -150,6 +166,10 @@ class LVClassic300SHumidifier : public Component, public uart::UARTDevice {
   uint8_t sleep_target_{45};
   uint8_t night_light_level_{0};
   uint8_t error_code_{0};
+  std::string mcu_version_{};
+
+  enum class WifiLedState : uint8_t { UNKNOWN, ON, BLINK, OFF };
+  WifiLedState wifi_led_state_{WifiLedState::UNKNOWN};
 
   sensor::Sensor *current_humidity_sensor_{nullptr};
   sensor::Sensor *target_humidity_sensor_{nullptr};
@@ -167,6 +187,7 @@ class LVClassic300SHumidifier : public Component, public uart::UARTDevice {
   text_sensor::TextSensor *mode_text_sensor_{nullptr};
   text_sensor::TextSensor *error_text_sensor_{nullptr};
   text_sensor::TextSensor *last_status_frame_text_sensor_{nullptr};
+  text_sensor::TextSensor *mcu_version_text_sensor_{nullptr};
 
   CallbackManager<void()> status_callback_;
 

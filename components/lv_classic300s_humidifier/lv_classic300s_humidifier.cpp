@@ -1,5 +1,6 @@
 #include "lv_classic300s_humidifier.h"
 #include "esphome/core/log.h"
+#include "esphome/components/wifi/wifi_component.h"
 #include <cstdio>
 #include <cstring>
 
@@ -60,6 +61,8 @@ void LVClassic300SHumidifier::loop() {
     this->request_status();
     this->last_status_request_ms_ = now;
   }
+
+  this->update_wifi_led_();
 }
 
 void LVClassic300SHumidifier::dump_config() {
@@ -172,6 +175,19 @@ void LVClassic300SHumidifier::handle_status_payload_(const uint8_t *p, size_t le
   const uint8_t night_light = p[18];
   const uint8_t error_code = p[19];
 
+  // Appliance control MCU's own firmware version (NOT the ESP32/ESP32-C3
+  // running this component). p[1..6] are otherwise unused in this 20-byte
+  // frame -- per Taxom/tuct's protocol notes on their own (16-byte) frame,
+  // three consecutive bytes here decode to major.minor.patch read in
+  // *reverse* byte order (e.g. raw bytes 19 00 01 -> version "1.0.25").
+  // This offset (p[1..3]) is a best-effort guess, not yet confirmed against
+  // a real capture from this hardware -- cross-check the decoded value
+  // against last_status_frame/a known-good MCU version and tell me if it
+  // needs shifting.
+  char mcu_version_buf[16];
+  snprintf(mcu_version_buf, sizeof(mcu_version_buf), "%u.%u.%u", p[3], p[2], p[1]);
+  const std::string mcu_version = mcu_version_buf;
+
   const WorkMode mode = (mode_raw <= MODE_SLEEP) ? static_cast<WorkMode>(mode_raw) : MODE_UNKNOWN;
 
   if ((power != this->power_state_ || first_status) && this->power_binary_sensor_ != nullptr)
@@ -249,6 +265,10 @@ void LVClassic300SHumidifier::handle_status_payload_(const uint8_t *p, size_t le
   }
   this->error_code_ = error_code;
 
+  if ((mcu_version != this->mcu_version_ || first_status) && this->mcu_version_text_sensor_ != nullptr)
+    this->mcu_version_text_sensor_->publish_state(mcu_version);
+  this->mcu_version_ = mcu_version;
+
   if (this->last_status_frame_text_sensor_ != nullptr)
     this->last_status_frame_text_sensor_->publish_state(frame_to_hex(p, len));
 
@@ -323,6 +343,14 @@ void LVClassic300SHumidifier::set_stop_at_target(bool on) {
 }
 
 void LVClassic300SHumidifier::send_mode_sync_preamble() {
+  // NOTE: this payload is byte-for-byte identical to the WiFi/status LED
+  // command below with state=ON (see send_wifi_led_command_/set_wifi_led_on).
+  // It's kept as its own literal send here rather than refactored to call
+  // set_wifi_led_on() -- whether this frame is required by the MCU as an
+  // actual precondition for accepting the mode-setting commands that follow,
+  // or just happens to also turn the LED on as an unrelated side effect,
+  // isn't confirmed; left untouched so existing, working mode-change
+  // behavior can't regress from this refactor.
   const uint8_t payload[] = {0x01, 0x29, 0xA1, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
   this->send_command_(payload, sizeof(payload));
 }
@@ -367,6 +395,54 @@ void LVClassic300SHumidifier::set_mode(WorkMode mode, uint8_t target_or_level) {
       break;
   }
   this->work_mode_ = mode;
+}
+
+void LVClassic300SHumidifier::send_wifi_led_command_(uint8_t state, uint16_t on_ms, uint16_t off_ms,
+                                                       uint8_t last_byte) {
+  // same command (01 29 A1) send_mode_sync_preamble() already sends with a
+  // fixed payload of "state=ON, 0, 0, 0" before every mode change -- that
+  // call is left untouched on purpose (see its own comment above), this is
+  // the general-purpose version used for the automatic WiFi/AP LED sync.
+  const uint8_t payload[] = {
+      0x01,
+      0x29,
+      0xA1,
+      0x00,
+      state,
+      static_cast<uint8_t>(on_ms & 0xFF),
+      static_cast<uint8_t>((on_ms >> 8) & 0xFF),
+      static_cast<uint8_t>(off_ms & 0xFF),
+      static_cast<uint8_t>((off_ms >> 8) & 0xFF),
+      last_byte,
+  };
+  this->send_command_(payload, sizeof(payload));
+}
+
+void LVClassic300SHumidifier::set_wifi_led_on() {
+  this->send_wifi_led_command_(0x01, 0, 0, 0x00);
+  this->wifi_led_state_ = WifiLedState::ON;
+}
+
+void LVClassic300SHumidifier::set_wifi_led_blink(uint16_t on_ms, uint16_t off_ms) {
+  this->send_wifi_led_command_(0x02, on_ms, off_ms, 0x00);
+  this->wifi_led_state_ = WifiLedState::BLINK;
+}
+
+void LVClassic300SHumidifier::set_wifi_led_off() {
+  this->send_wifi_led_command_(0x00, 0, 0, 0x00);
+  this->wifi_led_state_ = WifiLedState::OFF;
+}
+
+void LVClassic300SHumidifier::update_wifi_led_() {
+  if (wifi::global_wifi_component == nullptr) return;  // no `wifi:` component configured
+
+  if (wifi::global_wifi_component->is_connected()) {
+    if (this->wifi_led_state_ != WifiLedState::ON) this->set_wifi_led_on();
+  } else if (wifi::global_wifi_component->is_ap_active()) {
+    if (this->wifi_led_state_ != WifiLedState::BLINK) this->set_wifi_led_blink();
+  }
+  // else: mid-connection attempt (not yet connected, AP fallback not up
+  // yet either) -- leave the LED as it is instead of flapping it every tick.
 }
 
 }  // namespace lv_classic300s_humidifier

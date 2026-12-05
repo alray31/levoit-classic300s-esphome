@@ -74,9 +74,7 @@ class LVClassic300SHumidifier : public Component, public uart::UARTDevice {
   void set_error_text_sensor(text_sensor::TextSensor *s) { this->error_text_sensor_ = s; }
   void set_last_status_frame_text_sensor(text_sensor::TextSensor *s) { this->last_status_frame_text_sensor_ = s; }
   // appliance control MCU's own firmware version (NOT the ESP32/ESP32-C3's),
-  // decoded from the status frame -- see handle_status_payload_() for the
-  // byte offset and why it's a hypothesis pending confirmation against a
-  // known-good version
+  // decoded from the status frame -- see handle_status_payload_()
   void set_mcu_version_text_sensor(text_sensor::TextSensor *s) { this->mcu_version_text_sensor_ = s; }
 
   // --- commands, used by the switch/number/select platforms ---

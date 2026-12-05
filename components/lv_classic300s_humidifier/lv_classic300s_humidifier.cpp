@@ -176,16 +176,12 @@ void LVClassic300SHumidifier::handle_status_payload_(const uint8_t *p, size_t le
   const uint8_t error_code = p[19];
 
   // Appliance control MCU's own firmware version (NOT the ESP32/ESP32-C3
-  // running this component). p[1..6] are otherwise unused in this 20-byte
-  // frame -- per Taxom/tuct's protocol notes on their own (16-byte) frame,
-  // three consecutive bytes here decode to major.minor.patch read in
-  // *reverse* byte order (e.g. raw bytes 19 00 01 -> version "1.0.25").
-  // This offset (p[1..3]) is a best-effort guess, not yet confirmed against
-  // a real capture from this hardware -- cross-check the decoded value
-  // against last_status_frame/a known-good MCU version and tell me if it
-  // needs shifting.
+  // running this component), decoded major.minor.patch from p[4..6] read in
+  // *reverse* byte order -- confirmed on real hardware: a captured frame
+  // with p[4..6] = 0D 00 01 decoded to "1.0.13", matching Taxom/tuct's own
+  // documented example for that exact byte sequence.
   char mcu_version_buf[16];
-  snprintf(mcu_version_buf, sizeof(mcu_version_buf), "%u.%u.%u", p[3], p[2], p[1]);
+  snprintf(mcu_version_buf, sizeof(mcu_version_buf), "%u.%u.%u", p[6], p[5], p[4]);
   const std::string mcu_version = mcu_version_buf;
 
   const WorkMode mode = (mode_raw <= MODE_SLEEP) ? static_cast<WorkMode>(mode_raw) : MODE_UNKNOWN;

@@ -92,11 +92,18 @@ module's flash over its existing programming pins.
 - Light: night light, as a real dimmable light entity (on/off + 0-100%),
   see below
 - Diagnostic sensors: WiFi signal, uptime, IP address, connected SSID
-- Diagnostic text sensors: mode (raw), error code, last raw status frame
+- Diagnostic text sensors: mode (raw), error code, last raw status frame,
+  MCU version (the appliance's own control MCU firmware version, not the
+  ESP32/ESP32-C3's)
 - A restart button and a "reset cleaning reminder" button
 - Automation triggers for the physical power button's long-press events
   (`on_power_button_hold_5s`, `on_power_button_hold_15s`) so you can script
   your own reboot / recovery behavior
+- WiFi status LED: the appliance's own status LED is driven automatically
+  (no YAML wiring needed) -- steady on once connected to WiFi, blinking
+  while this device's own fallback AP is active. Three methods
+  (`set_wifi_led_on`/`set_wifi_led_blink`/`set_wifi_led_off`) are also
+  available if you want to drive it from your own automation instead
 
 #### Night Light doubling as a status light
 
@@ -589,6 +596,17 @@ WiFi diagnostic sensors have passed config validation and C++ code
 generation but have not yet been separately confirmed on real hardware
 beyond what's needed for the fixes above.
 
+**MCU Version** is flash-tested and confirmed correct: decoded from
+`p[4..6]` of the status frame (major.minor.patch, read in reverse byte
+order), it read `1.0.13` on real hardware from the raw bytes `0D 00 01` --
+matching Taxom/tuct's own documented example for that exact sequence.
+
+**WiFi status LED** (steady on once connected, blinking while the
+device's fallback AP is active) has passed config validation and C++ code
+generation, driven automatically off the `wifi:` component's own
+connection state -- not yet separately confirmed on real hardware for the
+AP/blinking case.
+
 The protocol documentation this is built on marks several fields as
 `candidate` / `UNKNOWN` / not fully confirmed (see
 `docs/A5_UART_protocol.md`) -- notably the exact meaning of some `01 29 A1`
@@ -696,12 +714,19 @@ flash du module WiFi via ses broches de programmation existantes.
   (on/off + 0-100 %), voir ci-dessous
 - Sensors diagnostiques : signal WiFi, uptime, adresse IP, SSID connecté
 - Text sensors diagnostiques : mode (brut), code d'erreur, dernière trame
-  de statut brute
+  de statut brute, version du MCU (le micrologiciel du MCU de contrôle de
+  l'appareil lui-même, pas celui de l'ESP32/ESP32-C3)
 - Un bouton restart et un bouton « reset cleaning reminder »
 - Des déclencheurs d'automatisation pour les appuis longs sur le bouton
   d'alimentation physique (`on_power_button_hold_5s`,
   `on_power_button_hold_15s`) pour que vous puissiez scripter votre propre
   comportement de redémarrage/récupération
+- LED de statut WiFi : la LED de statut de l'appareil est pilotée
+  automatiquement (aucun câblage YAML requis) -- fixe une fois connecté au
+  WiFi, clignotante tant que le point d'accès de secours de l'appareil est
+  actif. Trois méthodes (`set_wifi_led_on`/`set_wifi_led_blink`/
+  `set_wifi_led_off`) sont aussi disponibles si vous voulez la piloter
+  vous-même depuis votre propre automatisation
 
 #### Night Light comme indicateur de statut
 
@@ -1255,6 +1280,18 @@ les sensors diagnostiques WiFi ont passé la validation de config et la
 génération de code C++, mais n'ont pas encore été confirmés séparément sur
 du matériel réel au-delà de ce qui était nécessaire pour les correctifs
 ci-dessus.
+
+**MCU Version** est flash-testée et confirmée correcte : décodée depuis
+`p[4..6]` de la trame de statut (major.minor.patch, lus en ordre inverse),
+elle a donné `1.0.13` sur du matériel réel à partir des octets bruts
+`0D 00 01` -- correspondant exactement à l'exemple documenté par
+Taxom/tuct pour cette même séquence d'octets.
+
+**LED de statut WiFi** (fixe une fois connecté, clignotante tant que le
+point d'accès de secours de l'appareil est actif) a passé la validation
+de config et la génération de code C++, pilotée automatiquement à partir
+de l'état propre du composant `wifi:` -- pas encore confirmée séparément
+sur du matériel réel pour le cas AP/clignotement.
 
 La documentation du protocole sur laquelle ce projet est construit marque
 plusieurs champs comme `candidate` / `UNKNOWN` / non entièrement confirmés

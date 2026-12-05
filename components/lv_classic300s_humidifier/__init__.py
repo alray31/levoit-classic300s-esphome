@@ -49,6 +49,7 @@ CONF_TARGET_STOP_ACTIVE = "target_stop_active"
 CONF_MODE = "mode"
 CONF_ERROR = "error"
 CONF_LAST_STATUS_FRAME = "last_status_frame"
+CONF_MCU_VERSION = "mcu_version"
 
 # automation triggers:
 CONF_ON_POWER_BUTTON_HOLD_5S = "on_power_button_hold_5s"
@@ -117,6 +118,10 @@ CONFIG_SCHEMA = (
             ),
             cv.Optional(CONF_LAST_STATUS_FRAME): text_sensor.text_sensor_schema(
                 icon="mdi:code-braces",
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            ),
+            cv.Optional(CONF_MCU_VERSION): text_sensor.text_sensor_schema(
+                icon="mdi:chip",
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
             cv.Optional(CONF_ON_POWER_BUTTON_HOLD_5S): automation.validate_automation(
@@ -199,6 +204,9 @@ async def to_code(config):
     if CONF_LAST_STATUS_FRAME in config:
         sens = await text_sensor.new_text_sensor(config[CONF_LAST_STATUS_FRAME])
         cg.add(var.set_last_status_frame_text_sensor(sens))
+    if CONF_MCU_VERSION in config:
+        sens = await text_sensor.new_text_sensor(config[CONF_MCU_VERSION])
+        cg.add(var.set_mcu_version_text_sensor(sens))
 
     if CONF_ON_POWER_BUTTON_HOLD_5S in config:
         await automation.build_automation(

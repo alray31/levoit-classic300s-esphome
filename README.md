@@ -42,6 +42,12 @@ but does not include a ready-to-flash ESPHome component -- this repo is the
 ESPHome component built on top of that documented protocol (original code,
 not copied from the source repo).
 
+Several additional protocol details implemented here (the WiFi status
+LED's exact payload format, the MCU version byte layout, the shutoff
+timer indicator command, and the MCU factory-reset command) come from
+**Tobias Stanzel ("tuct")**'s own testing, documented at
+[tuct/levoit](https://github.com/tuct/levoit) (MIT licensed).
+
 If you republish or build on this, keep crediting the original protocol
 research -- it's the hard part.
 
@@ -669,6 +675,13 @@ sous licence CC BY-NC-SA 4.0. Ce dépôt documente le protocole et donne des
 notes matérielles, mais ne contient pas de composant ESPHome prêt à
 flasher -- ce dépôt-ci est le composant ESPHome construit à partir de ce
 protocole documenté (code original, non copié du dépôt source).
+
+Plusieurs détails de protocole supplémentaires implémentés ici (le format
+exact du payload de la LED de statut WiFi, la disposition des octets de
+version MCU, la commande de l'indicateur de minuterie d'arrêt, et la
+commande de réinitialisation d'usine du MCU) proviennent des propres
+tests de **Tobias Stanzel (« tuct »)**, documentés sur
+[tuct/levoit](https://github.com/tuct/levoit) (sous licence MIT).
 
 Si vous republiez ce projet ou vous en inspirez, continuez de créditer la
 recherche originale sur le protocole -- c'est la partie difficile.

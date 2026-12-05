@@ -80,9 +80,6 @@ lv_classic300s_humidifier:
   mcu_version:
     name: "MCU Version"
     # Appliance control MCU's own firmware version (not the ESP32/ESP32-C3's).
-    # Decoded at a best-guess byte offset, not yet confirmed on real hardware
-    # -- compare against Last Status Frame / a known-good version and report
-    # back if it looks wrong.
 
   # The MCU reports physical power-button long-presses; stock firmware uses
   # ~5s hold for WiFi pairing/reconnect and ~15s for factory reset. Wire up

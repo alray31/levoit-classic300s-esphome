@@ -76,6 +76,10 @@ class LVClassic300SHumidifier : public Component, public uart::UARTDevice {
   // appliance control MCU's own firmware version (NOT the ESP32/ESP32-C3's),
   // decoded from the status frame -- see handle_status_payload_()
   void set_mcu_version_text_sensor(text_sensor::TextSensor *s) { this->mcu_version_text_sensor_ = s; }
+  // raw hex dump of the last command the MCU rejected (A5-52/NACK), for
+  // debugging. Not populated for every error -- only commands this hub
+  // itself sends that get an explicit NACK back.
+  void set_rejected_command_text_sensor(text_sensor::TextSensor *s) { this->rejected_command_text_sensor_ = s; }
 
   // --- commands, used by the switch/number/select platforms ---
   void request_status();
@@ -127,6 +131,23 @@ class LVClassic300SHumidifier : public Component, public uart::UARTDevice {
   void set_wifi_led_on();
   void set_wifi_led_blink(uint16_t on_ms = 500, uint16_t off_ms = 500);
   void set_wifi_led_off();
+
+  // Front-panel "timer" icon, A5 command "01 6A A2" (on/off only). The
+  // actual countdown isn't implemented by the MCU on this appliance -- it's
+  // driven entirely from ESPHome (see common_entities.yaml's Timer number +
+  // Timer Remaining sensor + the interval: that ticks it down) -- this
+  // method only toggles the appliance's own icon to match, it doesn't start
+  // or stop anything by itself. Called with `false` at boot (see setup())
+  // so the icon doesn't show on from a previous session's leftover state.
+  void set_timer_indicator(bool on);
+
+  // MCU-side factory reset, A5 command "01 01 D1". Matches what the stock
+  // firmware sends after a real ~15s power-button hold: resets the
+  // appliance itself to Auto mode / 45% target / powered off. Not called
+  // automatically by anything in this hub -- wired into
+  // on_power_button_hold_15s in common_entities.yaml, alongside the ESP's
+  // own restart on that same trigger.
+  void restore_defaults();
 
  protected:
   void handle_incoming_byte_(uint8_t byte);
@@ -186,6 +207,7 @@ class LVClassic300SHumidifier : public Component, public uart::UARTDevice {
   text_sensor::TextSensor *error_text_sensor_{nullptr};
   text_sensor::TextSensor *last_status_frame_text_sensor_{nullptr};
   text_sensor::TextSensor *mcu_version_text_sensor_{nullptr};
+  text_sensor::TextSensor *rejected_command_text_sensor_{nullptr};
 
   CallbackManager<void()> status_callback_;
 

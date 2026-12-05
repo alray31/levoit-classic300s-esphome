@@ -34,9 +34,9 @@ static std::string frame_to_hex(const uint8_t *data, size_t len) {
 
 void LVClassic300SHumidifier::setup() {
   this->rx_buffer_.reserve(32);
-  // recommended init sequence: hide timer icon, then request full status
-  const uint8_t timer_icon_off[] = {0x01, 0x6A, 0xA2, 0x00, 0x00};
-  this->send_command_(timer_icon_off, sizeof(timer_icon_off));
+  // recommended init sequence: hide timer icon (no Timer is running yet at
+  // boot), then request full status
+  this->set_timer_indicator(false);
   this->request_status();
   this->last_status_request_ms_ = millis();
 }
@@ -137,6 +137,8 @@ void LVClassic300SHumidifier::handle_frame_(const std::vector<uint8_t> &frame) {
       break;
     case A5_TYPE_NACK:
       ESP_LOGW(TAG, "Command rejected (NACK): %s", frame_to_hex(frame.data(), frame.size()).c_str());
+      if (this->rejected_command_text_sensor_ != nullptr)
+        this->rejected_command_text_sensor_->publish_state(frame_to_hex(frame.data(), frame.size()));
       break;
     default:
       ESP_LOGD(TAG, "Unhandled frame type 0x%02X: %s", type, frame_to_hex(frame.data(), frame.size()).c_str());
@@ -439,6 +441,16 @@ void LVClassic300SHumidifier::update_wifi_led_() {
   }
   // else: mid-connection attempt (not yet connected, AP fallback not up
   // yet either) -- leave the LED as it is instead of flapping it every tick.
+}
+
+void LVClassic300SHumidifier::set_timer_indicator(bool on) {
+  const uint8_t payload[] = {0x01, 0x6A, 0xA2, 0x00, static_cast<uint8_t>(on ? 0x01 : 0x00)};
+  this->send_command_(payload, sizeof(payload));
+}
+
+void LVClassic300SHumidifier::restore_defaults() {
+  const uint8_t payload[] = {0x01, 0x01, 0xD1, 0x00, 0x01};
+  this->send_command_(payload, sizeof(payload));
 }
 
 }  // namespace lv_classic300s_humidifier

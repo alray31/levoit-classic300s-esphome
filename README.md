@@ -87,23 +87,31 @@ module's flash over its existing programming pins.
   target-stop-active, needs cleaning, replace water
 - Switches: power, display, stop-at-target, night light notifications
 - Numbers: manual mist level (1-9), auto target humidity, sleep target
-  humidity
+  humidity, shutoff timer (0-720 minutes -- see below)
 - Select: mode (auto / manual / sleep)
 - Light: night light, as a real dimmable light entity (on/off + 0-100%),
   see below
-- Diagnostic sensors: WiFi signal, uptime, IP address, connected SSID
+- Diagnostic sensors: WiFi signal, uptime, shutoff timer remaining
 - Diagnostic text sensors: mode (raw), error code, last raw status frame,
   MCU version (the appliance's own control MCU firmware version, not the
-  ESP32/ESP32-C3's)
+  ESP32/ESP32-C3's), IP address, connected SSID, rejected command (raw NACK
+  dump, off by default), ESPHome version, model (hardware variant)
 - A restart button and a "reset cleaning reminder" button
 - Automation triggers for the physical power button's long-press events
   (`on_power_button_hold_5s`, `on_power_button_hold_15s`) so you can script
-  your own reboot / recovery behavior
+  your own reboot / recovery behavior -- the ~15s trigger also sends the
+  MCU its own factory-reset command (Auto / 45% / off) in addition to
+  restarting the ESP, matching stock firmware
 - WiFi status LED: the appliance's own status LED is driven automatically
   (no YAML wiring needed) -- steady on once connected to WiFi, blinking
   while this device's own fallback AP is active. Three methods
   (`set_wifi_led_on`/`set_wifi_led_blink`/`set_wifi_led_off`) are also
   available if you want to drive it from your own automation instead
+- Shutoff timer: set the "Timer" number to however many minutes you want
+  the appliance to keep running; it powers off automatically when the
+  countdown (tracked entirely on the ESP, not the MCU) reaches zero, and
+  the appliance's own timer icon lights up while one is running. Setting
+  it back to 0 cancels it
 
 #### Night Light doubling as a status light
 
@@ -607,6 +615,12 @@ generation, driven automatically off the `wifi:` component's own
 connection state -- not yet separately confirmed on real hardware for the
 AP/blinking case.
 
+**Shutoff Timer, MCU factory reset on the ~15s hold, Rejected Command,
+ESPHome Version and Model** have passed config validation and C++ code
+generation (including inspecting the generated C++ directly to confirm
+`restore_defaults()`/`set_timer_indicator()`/`set_power()` are called
+correctly) but have not yet been confirmed on real hardware.
+
 The protocol documentation this is built on marks several fields as
 `candidate` / `UNKNOWN` / not fully confirmed (see
 `docs/A5_UART_protocol.md`) -- notably the exact meaning of some `01 29 A1`
@@ -708,25 +722,36 @@ flash du module WiFi via ses broches de programmation existantes.
 - Switches (interrupteurs) : power, display, stop-at-target, notifications
   de la Night Light
 - Numbers (nombres) : niveau de brume manuel (1-9), humidité cible en mode
-  auto, humidité cible en mode sommeil
+  auto, humidité cible en mode sommeil, minuterie d'arrêt (0-720 minutes --
+  voir ci-dessous)
 - Select (sélecteur) : mode (auto / manual / sleep)
 - Light (lumière) : night light, en tant que vraie entité lumière gradable
   (on/off + 0-100 %), voir ci-dessous
-- Sensors diagnostiques : signal WiFi, uptime, adresse IP, SSID connecté
+- Sensors diagnostiques : signal WiFi, uptime, temps restant à la minuterie
 - Text sensors diagnostiques : mode (brut), code d'erreur, dernière trame
   de statut brute, version du MCU (le micrologiciel du MCU de contrôle de
-  l'appareil lui-même, pas celui de l'ESP32/ESP32-C3)
+  l'appareil lui-même, pas celui de l'ESP32/ESP32-C3), adresse IP, SSID
+  connecté, commande rejetée (dump brut du NACK, désactivé par défaut),
+  version d'ESPHome, modèle (variante matérielle)
 - Un bouton restart et un bouton « reset cleaning reminder »
 - Des déclencheurs d'automatisation pour les appuis longs sur le bouton
   d'alimentation physique (`on_power_button_hold_5s`,
   `on_power_button_hold_15s`) pour que vous puissiez scripter votre propre
-  comportement de redémarrage/récupération
+  comportement de redémarrage/récupération -- le déclencheur ~15s envoie
+  aussi au MCU sa propre commande de réinitialisation d'usine (Auto / 45 %
+  / éteint) en plus de redémarrer l'ESP, pour correspondre au comportement
+  d'origine
 - LED de statut WiFi : la LED de statut de l'appareil est pilotée
   automatiquement (aucun câblage YAML requis) -- fixe une fois connecté au
   WiFi, clignotante tant que le point d'accès de secours de l'appareil est
   actif. Trois méthodes (`set_wifi_led_on`/`set_wifi_led_blink`/
   `set_wifi_led_off`) sont aussi disponibles si vous voulez la piloter
   vous-même depuis votre propre automatisation
+- Minuterie d'arrêt : réglez le nombre « Timer » au nombre de minutes
+  pendant lesquelles vous voulez que l'appareil continue de tourner ; il
+  s'éteint automatiquement quand le compte à rebours (entièrement géré par
+  l'ESP, pas le MCU) atteint zéro, et l'icône minuterie de l'appareil
+  s'allume tant qu'une minuterie est active. La remettre à 0 l'annule
 
 #### Night Light comme indicateur de statut
 
@@ -1292,6 +1317,13 @@ point d'accès de secours de l'appareil est actif) a passé la validation
 de config et la génération de code C++, pilotée automatiquement à partir
 de l'état propre du composant `wifi:` -- pas encore confirmée séparément
 sur du matériel réel pour le cas AP/clignotement.
+
+**Minuterie d'arrêt, réinitialisation d'usine du MCU au hold ~15s,
+Commande rejetée, Version ESPHome et Modèle** ont passé la validation de
+config et la génération de code C++ (y compris une inspection directe du
+C++ généré pour confirmer que `restore_defaults()`/`set_timer_indicator()`/
+`set_power()` sont bien appelées correctement), mais n'ont pas encore été
+confirmées sur du matériel réel.
 
 La documentation du protocole sur laquelle ce projet est construit marque
 plusieurs champs comme `candidate` / `UNKNOWN` / non entièrement confirmés

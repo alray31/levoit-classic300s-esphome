@@ -62,3 +62,10 @@ uart:
 
 packages:
   common: !include common_entities.yaml
+
+text_sensor:
+  - platform: template
+    name: "Model"
+    icon: "mdi:information-outline"
+    entity_category: diagnostic
+    lambda: 'return {"Levoit Classic 300S (ESP32-C3-SOLO-1)"};'

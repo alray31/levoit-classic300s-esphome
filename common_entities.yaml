@@ -80,6 +80,14 @@ lv_classic300s_humidifier:
   mcu_version:
     name: "MCU Version"
     # Appliance control MCU's own firmware version (not the ESP32/ESP32-C3's).
+  rejected_command:
+    name: "Rejected Command"
+    entity_category: diagnostic
+    # Only populated when the MCU NACKs a command this hub itself sent --
+    # not every possible error condition. Off by default, same reasoning as
+    # last_status_frame: a raw diagnostic dump, only useful while actively
+    # debugging.
+    disabled_by_default: true
 
   # The MCU reports physical power-button long-presses; stock firmware uses
   # ~5s hold for WiFi pairing/reconnect and ~15s for factory reset. Wire up
@@ -87,7 +95,11 @@ lv_classic300s_humidifier:
   on_power_button_hold_5s:
     - logger.log: "Power button held ~5s"
   on_power_button_hold_15s:
-    - logger.log: "Power button held ~15s -- rebooting"
+    - logger.log: "Power button held ~15s -- restoring defaults and rebooting"
+    # matches the stock firmware: resets the appliance itself (Auto / 45% /
+    # off) in addition to restarting the ESP below
+    - lambda: |-
+        id(humidifier).restore_defaults();
     - button.press: restart_button
 
 switch:
@@ -163,6 +175,31 @@ number:
       name: "Auto Target Humidity"
     sleep_target_humidity:
       name: "Sleep Target Humidity"
+
+  # Shutoff timer. Not an MCU feature on this appliance (there's no A5
+  # command that sets a duration) -- the countdown lives entirely in
+  # ESPHome, see the `interval:` below. Setting this to a nonzero value
+  # (re)starts the countdown and turns the appliance's own timer icon on;
+  # setting it to 0 cancels the countdown and turns the icon back off. The
+  # live remaining time is reported separately by the "Timer Remaining"
+  # sensor below, not by this entity.
+  - platform: template
+    name: "Timer"
+    id: timer_set
+    icon: "mdi:timer-outline"
+    entity_category: config
+    min_value: 0
+    max_value: 720
+    step: 1
+    unit_of_measurement: "min"
+    optimistic: true
+    restore_value: false
+    set_action:
+      - globals.set:
+          id: timer_minutes_remaining
+          value: !lambda "return (int) x;"
+      - lambda: |-
+          id(humidifier).set_timer_indicator(id(timer_minutes_remaining) > 0);
 
 select:
   - platform: lv_classic300s_humidifier
@@ -318,6 +355,17 @@ sensor:
     update_interval: 60s
   - platform: uptime
     name: "Uptime"
+  # Live countdown, ticked down by the interval: below. Read-only -- set
+  # the Timer number above to start/restart/cancel it.
+  - platform: template
+    name: "Timer Remaining"
+    id: timer_remaining
+    icon: "mdi:timer-sand"
+    unit_of_measurement: "min"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: "return id(timer_minutes_remaining);"
 
 text_sensor:
   - platform: wifi_info
@@ -325,6 +373,9 @@ text_sensor:
       name: "IP Address"
     ssid:
       name: "Connected SSID"
+  - platform: version
+    name: "ESPHome Version"
+    entity_category: diagnostic
 
 # Wall-clock time synced from Home Assistant, used only for the "Replace
 # Water" calendar-time reminder above (no local RTC on the ESP32).
@@ -385,10 +436,17 @@ globals:
     type: int
     restore_value: false
     initial_value: "0"
+  # Shutoff timer countdown, in minutes; 0 = no timer running. See the
+  # "Timer" number above and the interval: below.
+  - id: timer_minutes_remaining
+    type: int
+    restore_value: false
+    initial_value: "0"
 
-# Ticks the maintenance-reminder counters once a minute. Kept to a plain
-# interval (rather than reacting to mist_active's on_state) so the "used
-# within the last 3 days" clock advances even while it's actively misting.
+# Ticks the maintenance-reminder counters, and the shutoff timer, once a
+# minute. Kept to a plain interval (rather than reacting to mist_active's
+# on_state) so the "used within the last 3 days" clock advances even while
+# it's actively misting.
 interval:
   - interval: 60s
     then:
@@ -406,6 +464,22 @@ interval:
                   - globals.set:
                       id: last_mist_epoch
                       value: !lambda "return (int64_t) id(ha_time).now().timestamp;"
+      - if:
+          condition:
+            lambda: "return id(timer_minutes_remaining) > 0;"
+          then:
+            - globals.set:
+                id: timer_minutes_remaining
+                value: !lambda "return id(timer_minutes_remaining) - 1;"
+            - if:
+                condition:
+                  lambda: "return id(timer_minutes_remaining) == 0;"
+                then:
+                  # the countdown reached zero -- turn the appliance off and
+                  # hide the timer icon again, same as the stock firmware
+                  - lambda: |-
+                      id(humidifier).set_power(false);
+                      id(humidifier).set_timer_indicator(false);
 
 # Single place deciding what Night Light should be doing right now. Called
 # by both notification switches (turn_on_action/turn_off_action), by

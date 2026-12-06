@@ -465,6 +465,8 @@ esp32:
   flash_size: 4MB
   framework:
     type: esp-idf
+#    sdkconfig_options:            # uncomment this line for the ESP32-SOLO-1C variant
+#      CONFIG_FREERTOS_UNICORE: y  # uncomment this line for the ESP32-SOLO-1C variant
 
 logger:
   baud_rate: 0   # UART0 is shared with the A5 bus / flashing pins on the C3
@@ -1158,6 +1160,8 @@ esp32:
   flash_size: 4MB
   framework:
     type: esp-idf
+#    sdkconfig_options:            # décommentez cette ligne pour la variante ESP32-SOLO-1C
+#      CONFIG_FREERTOS_UNICORE: y  # décommentez cette ligne pour la variante ESP32-SOLO-1C
 
 logger:
   baud_rate: 0   # UART0 est partagé avec le bus A5 / les broches de flashage sur le C3
